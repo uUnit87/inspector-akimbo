@@ -5,7 +5,7 @@
 //    On the very first visit the page isn't controlled yet, so we reload once.
 (function () {
   if (!('serviceWorker' in navigator)) return;
-  navigator.serviceWorker.register('sw.js').then(function (reg) {
+  navigator.serviceWorker.register('sw.js', { updateViaCache: 'none' }).then(function (reg) {
     if (!self.crossOriginIsolated && !sessionStorage.getItem('coi-reloaded')) {
       var reloadWhenReady = function () {
         sessionStorage.setItem('coi-reloaded', '1');

@@ -1,12 +1,12 @@
 // 0.0.1 capability test: storage, photo, video 15 s, keyboard dictation, Whisper.
-import { h, toast } from '../dom.js';
+import { h, toast, downloadBlob } from '../dom.js';
 import { icons } from '../icons.js';
 import { topbar, page, iconBtn } from '../layout.js';
 import { t } from '../../core/i18n.js';
 import { log } from '../../core/logger.js';
 import { ensurePersistent, storageEstimate } from '../../core/storage.js';
 import * as cam from '../../services/camera.js';
-import { startRecording } from '../../services/voice/recorder.js';
+import { startRecording, lastRecording, toPcm16k } from '../../services/voice/recorder.js';
 import * as whisper from '../../services/voice/whisper.js';
 
 let cleanup = [];
@@ -140,7 +140,7 @@ async function whisperCard() {
     const m = await whisper.modelInfo();
     modelLine.className = `pill ${m.installed ? 'ok' : 'warn'}`;
     modelLine.textContent = m.installed ? t('diag.modelOk', { mb: m.mb }) : t('diag.modelNone');
-    recBtn.disabled = !m.installed;
+    recBtn.disabled = fileBtn.disabled = !m.installed;
   }
 
   const pick = iconBtn(icons.upload, t('diag.modelPick'), () => {
@@ -171,25 +171,66 @@ async function whisperCard() {
     return b;
   }));
 
+  let processing = false;
+  const micSeg = h('div.seg', {}, [[false, t('diag.off')], [true, t('diag.on')]].map(([v, label]) => {
+    const b = h(`button${v === processing ? '.on' : ''}`, { text: label, onclick: () => {
+      processing = v; micSeg.querySelectorAll('button').forEach((x) => x.classList.toggle('on', x === b));
+    } });
+    return b;
+  }));
+
+  const thrSeg = h('div.seg', {}, [...new Set([2, 4, 6, whisper.defaultThreads()])].sort((a, b) => a - b).map((v) => {
+    const b = h(`button${v === whisper.defaultThreads() ? '.on' : ''}`, { text: String(v), onclick: () => {
+      if (rec || recBtn.disabled) return; // not while recording or recognising
+      whisper.setThreads(v); thrSeg.querySelectorAll('button').forEach((x) => x.classList.toggle('on', x === b));
+    } });
+    return b;
+  }));
+  whisper.setThreads(whisper.defaultThreads());
+
   const result = h('textarea.input', { placeholder: t('diag.result') });
   const timing = h('p.muted');
   const recInfo = h('div.row', { hidden: true }, [h('span.rec-dot'), h('span.muted')]);
+  async function recognize(pcm) {
+    status.textContent = t('diag.transcribing');
+    const { text, ms } = await whisper.transcribe(pcm, { lang });
+    result.value = text;
+    timing.textContent = t('diag.timing', { a: (pcm.length / 16000).toFixed(1), b: (ms / 1000).toFixed(1) });
+  }
+
+  // Troubleshooting: take the dictation out of the app, or feed it a file from the phone's voice recorder.
+  const saveBtn = iconBtn(icons.download, t('diag.saveAudio'), () => {
+    const blob = lastRecording();
+    if (blob) downloadBlob(blob, `dictation-${Date.now()}.${blob.type.includes('mp4') ? 'm4a' : 'webm'}`);
+  });
+  saveBtn.hidden = true;
+  const fileBtn = iconBtn(icons.upload, t('diag.audioFile'), () => {
+    const input = h('input', { type: 'file', accept: 'audio/*' });
+    input.onchange = async () => {
+      const f = input.files?.[0];
+      if (!f) return;
+      fileBtn.disabled = recBtn.disabled = true;
+      try { await recognize(await toPcm16k(f)); } catch (e) { fail('whisper', e); }
+      status.textContent = '';
+      fileBtn.disabled = recBtn.disabled = false;
+    };
+    input.click();
+  });
+
   let rec = null;
   const recBtn = iconBtn(icons.mic, t('diag.record'), async () => {
     if (rec) { rec.stop(); return; }
     try {
       whisper.load().catch(() => {}); // warm up model while user speaks
-      rec = await startRecording((s) => (recInfo.lastChild.textContent = `${s.toFixed(1)} s`));
+      rec = await startRecording((s) => (recInfo.lastChild.textContent = `${s.toFixed(1)} s`), { processing });
       recInfo.hidden = false;
       recBtn.lastChild.textContent = t('diag.stop');
       const pcm = await rec.done;
       rec = null; recInfo.hidden = true;
       recBtn.lastChild.textContent = t('diag.record');
       recBtn.disabled = true;
-      status.textContent = t('diag.transcribing');
-      const { text, ms } = await whisper.transcribe(pcm, { lang });
-      result.value = text;
-      timing.textContent = t('diag.timing', { a: (pcm.length / 16000).toFixed(1), b: (ms / 1000).toFixed(1) });
+      saveBtn.hidden = false;
+      await recognize(pcm);
     } catch (e) { fail('whisper', e); }
     rec = null; recInfo.hidden = true; status.textContent = '';
     recBtn.lastChild.textContent = t('diag.record');
@@ -202,7 +243,9 @@ async function whisperCard() {
     h('p', { text: t('diag.modelHint') }),
     pick, bar,
     h('div.field', {}, [h('label', { text: t('diag.lang') }), langSeg]),
-    recBtn, recInfo, status, result, timing,
+    h('div.field', {}, [h('label', { text: t('diag.micProcessing') }), micSeg]),
+    h('div.field', {}, [h('label', { text: t('diag.threads') }), thrSeg]),
+    recBtn, recInfo, status, result, timing, saveBtn, fileBtn,
   );
   await refreshModel();
   return card;

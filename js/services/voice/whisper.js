@@ -2,6 +2,7 @@
 // runs inside a Web Worker so the UI never freezes. Model file is stored once in OPFS (models/whisper.bin).
 import { files } from '../../core/files.js';
 import { log } from '../../core/logger.js';
+import { splitAtPauses } from './split.js';
 
 export const MODEL_PATH = 'models/whisper.bin';
 const ENGINE_URL = new URL('../../../vendor/whisper/whisper-engine.js', import.meta.url).href;
@@ -12,6 +13,11 @@ export const MARITIME_PROMPT =
   'fire damper, sounding pipe, bilge, ballast tank, oily water separator, ECDIS, GMDSS, SOLAS, MARPOL, ISM, ' +
   'ISPS, PSC, SIRE, mooring winch, hatch cover, manhole, gangway, pilot ladder, emergency generator, ' +
   'machinery space, engine room, bridge, forecastle, poop deck, accommodation, galley, steering gear.';
+
+// Phones have 2 slow cores that hold the others back, so leave two out (S24 Ultra: 6 of 8).
+export const defaultThreads = () => Math.max(1, Math.min(8, (navigator.hardwareConcurrency || 4) - 2));
+let threads = defaultThreads();
+export function setThreads(n) { if (n !== threads) { threads = n; terminate(); } }
 
 let worker = null;
 let ready = null;
@@ -57,7 +63,6 @@ export function load() {
       data.error ? p.reject(new Error(data.error)) : p.resolve(data.result);
     };
     worker.onerror = (e) => log.error('whisper', 'worker error', e.message);
-    const threads = Math.max(1, Math.min(8, (navigator.hardwareConcurrency || 4) - 1));
     const t0 = performance.now();
     const used = crossOriginIsolated ? threads : 1;
     const info = await call('init', { engineUrl: ENGINE_URL, modelPath: MODEL_PATH, threads: used });
@@ -70,11 +75,12 @@ export function load() {
 export async function transcribe(pcm, { lang = 'auto', prompt = MARITIME_PROMPT } = {}) {
   await load();
   const t0 = performance.now();
-  const copy = pcm.slice(); // own buffer, safe to transfer to the worker
-  const text = await call('transcribe', { pcm: copy, lang, prompt }, [copy.buffer]);
+  const parts = splitAtPauses(pcm); // own buffers, safe to transfer to the worker
+  const texts = [];
+  for (const part of parts) texts.push((await call('transcribe', { pcm: part, lang, prompt }, [part.buffer])).trim());
   const ms = Math.round(performance.now() - t0);
-  log.info('whisper', `transcribed ${(pcm.length / 16000).toFixed(1)} s audio in ${ms} ms, lang=${lang}`);
-  return { text: text.trim(), ms };
+  log.info('whisper', `transcribed ${(pcm.length / 16000).toFixed(1)} s audio (${parts.length} parts) in ${ms} ms, lang=${lang}, threads=${threads}`);
+  return { text: texts.filter(Boolean).join(' '), ms };
 }
 
 export function terminate() {
