@@ -1,0 +1,53 @@
+/* Design tokens: change colors/radii here only. */
+:root {
+  --bg: #f3f5f8;
+  --surface: #ffffff;
+  --surface-2: #eef2f7;
+  --text: #0f1c2e;
+  --text-2: #5b6b80;
+  --line: #dde3eb;
+  --primary: #0b4f8a;       /* deep sea blue */
+  --primary-ink: #ffffff;
+  --accent: #0e9f8e;        /* teal */
+  --danger: #d64545;
+  --warn: #e3962b;
+  --ok: #1f9d55;
+
+  --sev-low: #3b82c4;
+  --sev-medium: #e3a72b;
+  --sev-high: #e36b2b;
+  --sev-critical: #c62f3c;
+
+  --r-sm: 10px;
+  --r-md: 16px;
+  --r-lg: 24px;
+  --r-pill: 999px;
+  --shadow: 0 2px 10px rgba(15, 28, 46, .07), 0 1px 2px rgba(15, 28, 46, .05);
+  --tap: 52px;               /* min touch target: works with gloves */
+  --font: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #0c1420;
+    --surface: #152132;
+    --surface-2: #1c2a3e;
+    --text: #e8eef6;
+    --text-2: #93a3b8;
+    --line: #263650;
+    --primary: #3d8fd6;
+    --accent: #2cc2ae;
+    --shadow: 0 2px 10px rgba(0, 0, 0, .35);
+  }
+}
+:root[data-theme="dark"] {
+  --bg: #0c1420;
+  --surface: #152132;
+  --surface-2: #1c2a3e;
+  --text: #e8eef6;
+  --text-2: #93a3b8;
+  --line: #263650;
+  --primary: #3d8fd6;
+  --accent: #2cc2ae;
+  --shadow: 0 2px 10px rgba(0, 0, 0, .35);
+}
