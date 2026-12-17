@@ -25,7 +25,7 @@ let seq = 0;
 const pending = new Map();
 
 export async function isEngineAvailable() {
-  try { return (await fetch(ENGINE_URL, { method: 'HEAD' })).ok; } catch { return false; }
+  try { return (await fetch(ENGINE_URL)).ok; } catch { return false; }
 }
 
 export async function modelInfo() {
@@ -62,7 +62,7 @@ export function load() {
       pending.delete(data.id);
       data.error ? p.reject(new Error(data.error)) : p.resolve(data.result);
     };
-    worker.onerror = (e) => log.error('whisper', 'worker error', e.message);
+    worker.onerror = (e) => { log.error('whisper', 'worker error', e.message); terminate(); };
     const t0 = performance.now();
     const used = crossOriginIsolated ? threads : 1;
     const info = await call('init', { engineUrl: ENGINE_URL, modelPath: MODEL_PATH, threads: used });
@@ -87,5 +87,6 @@ export function terminate() {
   worker?.terminate();
   worker = null;
   ready = null;
+  for (const p of pending.values()) p.reject(new Error('Whisper stopped'));
   pending.clear();
 }

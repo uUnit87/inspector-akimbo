@@ -32,6 +32,14 @@ export const files = {
     const handle = await dir.getFileHandle(name);
     return handle.getFile();
   },
+  async list(folder) {
+    try {
+      const dir = await (await root()).getDirectoryHandle(folder);
+      const names = [];
+      for await (const name of dir.keys()) names.push(`${folder}/${name}`);
+      return names;
+    } catch { return []; }
+  },
   async exists(path) {
     try { await this.read(path); return true; } catch { return false; }
   },

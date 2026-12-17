@@ -10,6 +10,13 @@ const MIGRATIONS = [
     const logs = db.createObjectStore('logs', { keyPath: 'id', autoIncrement: true });
     logs.createIndex('ts', 'ts');
   },
+  // v2 — 0.1.0: ships, inspections, findings, dictations waiting for recognition
+  (db) => {
+    db.createObjectStore('ships', { keyPath: 'id' });
+    db.createObjectStore('inspections', { keyPath: 'id' }).createIndex('shipId', 'shipId');
+    db.createObjectStore('findings', { keyPath: 'id' }).createIndex('inspectionId', 'inspectionId');
+    db.createObjectStore('voice', { keyPath: 'id' }).createIndex('findingId', 'findingId');
+  },
 ];
 const DB_VERSION = MIGRATIONS.length;
 
@@ -23,7 +30,10 @@ export function openDb() {
       const db = req.result;
       for (let v = e.oldVersion; v < DB_VERSION; v++) MIGRATIONS[v](db, req.transaction);
     };
-    req.onsuccess = () => resolve(req.result);
+    req.onsuccess = () => {
+      req.result.onversionchange = () => req.result.close(); // lets a newer version of the app upgrade
+      resolve(req.result);
+    };
     req.onerror = () => reject(req.error);
     req.onblocked = () => reject(new Error('Database upgrade blocked: close other tabs of the app'));
   });
@@ -49,6 +59,24 @@ export const db = {
   async add(storeName, value) { return wrap((await store(storeName, 'readwrite')).add(value)); },
   async delete(storeName, key) { return wrap((await store(storeName, 'readwrite')).delete(key)); },
   async clear(storeName) { return wrap((await store(storeName, 'readwrite')).clear()); },
+  async getAllBy(storeName, index, key) { return wrap((await store(storeName)).index(index).getAll(key)); },
+  // Several steps as one unit: all saved or nothing. fn receives store(name) and wrap(request); await only those inside.
+  async tx(storeNames, fn) {
+    const t = (await openDb()).transaction(storeNames, 'readwrite');
+    const finished = new Promise((resolve, reject) => {
+      t.oncomplete = () => resolve();
+      t.onabort = () => reject(t.error || new Error('Transaction aborted'));
+    });
+    try {
+      const result = await fn((n) => t.objectStore(n), wrap);
+      await finished;
+      return result;
+    } catch (e) {
+      try { t.abort(); } catch { /* already finished */ }
+      finished.catch(() => {});
+      throw e;
+    }
+  },
   async count(storeName) { return wrap((await store(storeName)).count()); },
 };
 

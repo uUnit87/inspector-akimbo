@@ -1,4 +1,4 @@
-// 0.0.1 capability test: storage, photo, video 15 s, keyboard dictation, Whisper.
+// Capability test: storage, photo, video 15 s, keyboard dictation, Whisper, translation.
 import { h, toast, downloadBlob } from '../dom.js';
 import { icons } from '../icons.js';
 import { topbar, page, iconBtn } from '../layout.js';
@@ -6,8 +6,10 @@ import { t } from '../../core/i18n.js';
 import { log } from '../../core/logger.js';
 import { ensurePersistent, storageEstimate } from '../../core/storage.js';
 import * as cam from '../../services/camera.js';
-import { startRecording, lastRecording, toPcm16k } from '../../services/voice/recorder.js';
+import { recordAudio, lastRecording, toPcm16k } from '../../services/voice/recorder.js';
 import * as whisper from '../../services/voice/whisper.js';
+import * as translator from '../../services/translate/translator.js';
+import { TEST_PHRASES } from '../../data/translate-test.js';
 
 let cleanup = [];
 export function destroy() { cleanup.forEach((f) => f()); cleanup = []; }
@@ -21,12 +23,13 @@ function fail(source, e) {
 }
 
 export async function render(root) {
-  root.append(topbar(t('diag.title'), { back: 'home' }), page([
+  root.append(topbar(t('diag.title'), { back: 'settings' }), page([
     await storageCard(),
     photoCard(),
     videoCard(),
     keyboardCard(),
     await whisperCard(),
+    await translateCard(),
   ]));
 }
 
@@ -222,10 +225,10 @@ async function whisperCard() {
     if (rec) { rec.stop(); return; }
     try {
       whisper.load().catch(() => {}); // warm up model while user speaks
-      rec = await startRecording((s) => (recInfo.lastChild.textContent = `${s.toFixed(1)} s`), { processing });
+      rec = await recordAudio((s) => (recInfo.lastChild.textContent = `${s.toFixed(1)} s`), { processing });
       recInfo.hidden = false;
       recBtn.lastChild.textContent = t('diag.stop');
-      const pcm = await rec.done;
+      const pcm = await toPcm16k(await rec.done);
       rec = null; recInfo.hidden = true;
       recBtn.lastChild.textContent = t('diag.record');
       recBtn.disabled = true;
@@ -249,4 +252,96 @@ async function whisperCard() {
   );
   await refreshModel();
   return card;
+}
+
+// Can the phone translate, how fast, and does the translator fit in memory next to Whisper?
+async function translateCard() {
+  const modelLine = h('span.pill');
+  const bar = h('div.progress', { hidden: true }, [h('div')]);
+  const status = h('p.muted');
+  const out = h('div.stack');
+  const own = h('textarea.input', { placeholder: t('tr.ownHint') });
+  let busy = false;
+  let stopped = false;
+
+  async function refresh() {
+    const m = await translator.modelInfo();
+    modelLine.className = `pill ${m.installed ? 'ok' : 'warn'}`;
+    modelLine.textContent = m.installed ? t('diag.modelOk', { mb: m.mb }) : t('diag.modelNone');
+    testBtn.disabled = ownBtn.disabled = busy || !m.installed;
+    pick.disabled = busy;
+  }
+
+  const row = (ru, r) => h('div', {}, [
+    h('p.muted', { text: ru }),
+    h('div', { text: r.text }),
+    (r.lost.length || r.doubts.length) ? h('span.pill.warn', { text: t('tr.doubt', { w: [...r.lost, ...r.doubts.map((d) => t(`tr.${d}`))].join(', ') }) }) : null,
+  ]);
+
+  async function guarded(fn) {
+    busy = true; await refresh();
+    try { await fn(); } catch (e) { if (!stopped) fail('translate', e); status.textContent = ''; }
+    busy = false; await refresh();
+  }
+
+  const pick = iconBtn(icons.upload, t('diag.modelPick'), () => {
+    const input = h('input', { type: 'file' });
+    input.onchange = () => {
+      const f = input.files?.[0];
+      if (!f) return;
+      guarded(async () => {
+        bar.hidden = false;
+        try {
+          await translator.installModel(f, (p) => {
+            bar.firstChild.style.width = `${Math.round(p * 100)}%`;
+            status.textContent = t('diag.modelCopy', { p: Math.round(p * 100) });
+          });
+          toast(t('common.saved'));
+        } finally { bar.hidden = true; status.textContent = ''; }
+      });
+    };
+    input.click();
+  });
+
+  const testBtn = iconBtn(icons.check, t('tr.test'), () => guarded(async () => {
+    out.replaceChildren();
+    const withWhisper = (await whisper.modelInfo()).installed;
+    if (withWhisper) { status.textContent = t('tr.loadingWhisper'); await whisper.load(); }
+    status.textContent = t('tr.loading');
+    translator.terminate(); // measure a cold start
+    const t0 = performance.now();
+    await translator.load();
+    const loadMs = performance.now() - t0;
+    const times = [];
+    for (const ru of TEST_PHRASES) {
+      status.textContent = t('tr.progress', { n: times.length + 1, all: TEST_PHRASES.length });
+      const r = await translator.translate(ru);
+      times.push(r.ms);
+      out.append(row(ru, r));
+    }
+    const s = (ms) => (ms / 1000).toFixed(1);
+    const summary = t('tr.summary', {
+      load: s(loadMs), avg: s(times.reduce((a, b) => a + b) / times.length), max: s(Math.max(...times)),
+      w: withWhisper ? t('diag.on') : t('diag.off'),
+    });
+    status.textContent = summary;
+    log.info('translate', `test: load ${Math.round(loadMs)} ms, phrases ${times.join(' ')} ms, whisper in memory: ${withWhisper}`);
+  }), '.btn-primary.btn-block');
+
+  const ownBtn = iconBtn(icons.edit, t('tr.own'), () => guarded(async () => {
+    if (!own.value.trim()) return;
+    status.textContent = t('tr.loading');
+    const r = await translator.translate(own.value);
+    status.textContent = `${(r.ms / 1000).toFixed(1)} s`;
+    out.replaceChildren(row(own.value, r));
+  }));
+
+  cleanup.push(() => { stopped = true; translator.terminate(); });
+  await refresh();
+  return h('div.card', {}, [
+    h('h2', { text: t('tr.title') }),
+    h('div.row', {}, [h('span.grow', { text: t('diag.model') }), modelLine]),
+    h('p', { text: t('tr.modelHint') }),
+    pick, bar, testBtn, own, ownBtn, status, out,
+  ]);
 }

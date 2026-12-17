@@ -5,10 +5,15 @@ import { settings } from './core/db.js';
 import { ensurePersistent } from './core/storage.js';
 import { registerRoute, startRouter } from './core/router.js';
 import { applyTheme } from './ui/theme.js';
+import { startLock } from './ui/lock.js';
+import { run as runVoiceQueue } from './services/voice/queue.js';
 import { APP_VERSION } from './core/version.js';
 
 // Screens are loaded on demand: one file per screen.
 registerRoute('home', () => import('./ui/screens/home.js'));
+for (const name of ['ships', 'ship', 'inspection', 'inspection-edit', 'finding', 'dictionary', 'categories', 'backup', 'pin', 'profile', 'report']) {
+  registerRoute(name, () => import(`./ui/screens/${name}.js`));
+}
 registerRoute('diagnostics', () => import('./ui/screens/diagnostics.js'));
 registerRoute('log', () => import('./ui/screens/log.js'));
 registerRoute('settings', () => import('./ui/screens/settings.js'));
@@ -19,7 +24,9 @@ async function boot() {
   applyTheme(await settings.get('theme', 'auto'));
   ensurePersistent().catch((e) => log.error('storage', 'persist failed', e));
   log.info('app', `start v${APP_VERSION}, isolated=${self.crossOriginIsolated}`);
-  startRouter(document.getElementById('app'));
+  await startLock();
+  await startRouter(document.getElementById('app'));
+  runVoiceQueue(); // dictations left from the last time
 }
 
 boot().catch((e) => {

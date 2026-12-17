@@ -12,7 +12,7 @@ export async function render(root) {
     box.textContent = entries.length ? text : t('log.empty');
   }
   root.append(
-    topbar(t('log.title'), { back: 'home' }),
+    topbar(t('log.title'), { back: 'settings' }),
     page([
       h('div.row', {}, [
         iconBtn(icons.download, t('log.export'), async () => {
