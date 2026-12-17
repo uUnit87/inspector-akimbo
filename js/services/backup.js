@@ -9,7 +9,7 @@ import { mediaPaths } from './data.js';
 
 const FORMAT = 2; // 2 = 0.2.0: report profile with logo and signature
 const STORES = ['ships', 'inspections', 'findings', 'voice'];
-const SETTINGS = ['activeShip', 'categories', 'glossary', 'lang', 'theme', 'profile'];
+const SETTINGS = ['activeShip', 'categories', 'glossary', 'lang', 'theme', 'profile', 'translationTerms'];
 const SAFE_PATH = /^(media|voice|profile)\/[\w-]+\.\w{2,5}$/;
 
 const pathsOf = (data) => [...data.findings.flatMap((f) => (f.media || []).flatMap(mediaPaths)), ...data.voice.map((v) => v.path),

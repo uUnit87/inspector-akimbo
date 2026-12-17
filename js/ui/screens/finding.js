@@ -13,7 +13,8 @@ import * as whisper from '../../services/voice/whisper.js';
 import * as queue from '../../services/voice/queue.js';
 import { SEVERITIES } from '../../data/defaults.js';
 import { seg, field, textInput, select, confirmDialog, mediaUrls } from '../widgets.js';
-import { hasRussian } from '../../services/report/english.js';
+import * as drafts from '../../services/translate/drafts.js';
+import { englishEditor } from '../english-editor.js';
 import { videoDialog, viewMedia } from '../media-dialogs.js';
 
 let leave = null;
@@ -33,6 +34,11 @@ export async function render(root, id) {
   let deleted = false;
   let lastSave = Promise.resolve();
   const save = (patch) => { lastSave = data.patchFinding(id, patch).catch((e) => fail('finding', e)); return lastSave; };
+
+  // English version for the report, only when something is written in Russian
+  const english = h('div.card', {}, [h('h2', { text: t('en.title') })]);
+  const editor = englishEditor(finding, { save, onState: (_, needed) => { english.hidden = !needed; } });
+  english.append(...editor.nodes);
 
   // --- Photos and videos ---
   const strip = h('div.strip');
@@ -69,7 +75,7 @@ export async function render(root, id) {
   // --- Dictation ---
   const text = h('textarea.input', { placeholder: t('find.textHint'), rows: '4' });
   text.value = finding.text;
-  text.addEventListener('input', () => { save({ text: text.value }); drawEnglish(true); });
+  text.addEventListener('input', () => { save({ text: text.value }); editor.source({ text: text.value }); });
   const voiceLine = h('div.row.nowrap', { hidden: true });
   async function drawVoice() {
     const items = await queue.forFinding(id);
@@ -82,7 +88,7 @@ export async function render(root, id) {
   }
   const off = on('voice', (e) => {
     if (e.findingId !== id) return;
-    if (e.added) { text.value = queue.joinText(text.value, e.added); save({ text: text.value }); drawEnglish(true); }
+    if (e.added) { text.value = queue.joinText(text.value, e.added); save({ text: text.value }); editor.source({ text: text.value }); }
     if (e.empty) toast(t('find.noSpeech'));
     drawVoice();
   });
@@ -110,33 +116,10 @@ export async function render(root, id) {
   // --- Other fields ---
   const places = h('datalist', { id: 'places' }, (await data.knownLocations(inspection.shipId)).map((v) => h('option', { value: v })));
   const location = textInput(finding.location, { list: 'places', placeholder: t('find.locationHint') });
-  location.addEventListener('input', () => { save({ location: location.value }); drawEnglish(true); });
+  location.addEventListener('input', () => { save({ location: location.value }); editor.source({ location: location.value }); });
   const categories = await data.listCategories();
   if (finding.category && !categories.includes(finding.category)) categories.push(finding.category); // deleted from the list later
   const category = select([['', '—'], ...categories.map((c) => [c, c])], finding.category, { onchange: () => save({ category: category.value }) });
-
-  // --- English version for the report, only when something is written in Russian ---
-  let checked = !!finding.enChecked;
-  const textEn = h('textarea.input', { placeholder: t('en.textHint'), rows: '3' });
-  textEn.value = finding.textEn || '';
-  const locationEn = textInput(finding.locationEn || '', { placeholder: 'Main deck, port side' });
-  const textEnField = field(t('en.text'), textEn);
-  const locationEnField = field(t('en.location'), locationEn);
-  const checkBtn = iconBtn(icons.check, '', () => { checked = !checked; save({ enChecked: checked }); drawEnglish(); }, '.btn-block');
-  const english = h('div.card', {}, [h('h2', { text: t('en.title') }), textEnField, locationEnField, checkBtn]);
-  function drawEnglish(changed = false) {
-    if (changed) checked = false; // data.js does the same with the saved finding
-    const needText = hasRussian(text.value);
-    const needLocation = hasRussian(location.value);
-    english.hidden = !needText && !needLocation;
-    textEnField.hidden = !needText;
-    locationEnField.hidden = !needLocation;
-    checkBtn.disabled = (needText && !textEn.value.trim()) || (needLocation && !locationEn.value.trim());
-    checkBtn.classList.toggle('btn-done', checked);
-    checkBtn.lastChild.textContent = checked ? t('en.checked') : t('en.check');
-  }
-  textEn.addEventListener('input', () => { save({ textEn: textEn.value, enChecked: false }); drawEnglish(true); });
-  locationEn.addEventListener('input', () => { save({ locationEn: locationEn.value, enChecked: false }); drawEnglish(true); });
 
   async function remove() {
     if (!(await confirmDialog(t('find.deleteAsk', { n: finding.no }), t('common.delete'), { danger: true }))) return;
@@ -159,8 +142,10 @@ export async function render(root, id) {
     rec?.stop(); // what was said is kept and recognised in the background
     await recorded;
     await lastSave;
+    editor.release();
     media.release();
     if (!deleted && await data.isEmptyFinding(id)) await data.deleteFinding(id);
+    drafts.run(); // English draft in the background
   }
   leave = onLeave;
 
@@ -189,6 +174,5 @@ export async function render(root, id) {
     ])]),
   );
   drawMedia();
-  drawEnglish();
   await drawVoice();
 }

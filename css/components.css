@@ -161,3 +161,10 @@ details.card summary { font-weight: 600; min-height: 32px; cursor: pointer; }
 .full.paper { background: #fff; }
 .sign { flex: 1; min-height: 0; width: 100%; touch-action: none; border-bottom: 2px dashed #b8c2cf; }
 .sign-hint { margin: 0; padding: 16px; color: #5c6b7e; text-align: center; }
+
+/* 0.2.2: translation check */
+.tc-head { display: flex; align-items: center; gap: 10px; padding: 0; border: 0; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; min-height: 32px; }
+.tc-edit svg { width: 20px; height: 20px; display: block; color: var(--text-2); }
+.tc-ru { margin: 0; white-space: pre-line; }
+.tc-ru mark, .muted mark { background: color-mix(in srgb, var(--warn) 30%, transparent); color: inherit; border-radius: 6px; padding: 0 4px; }
+.card.is-checked { outline: 2px solid color-mix(in srgb, var(--ok) 55%, transparent); outline-offset: -2px; }

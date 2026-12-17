@@ -40,6 +40,9 @@ export async function retry(findingId) {
   run();
 }
 
+/** Dictations are being recognised now: heavy background work should wait for the event 'voice-idle'. */
+export const busy = () => running;
+
 export const forFinding = (findingId) => db.getAllBy('voice', 'findingId', findingId);
 
 /** Start (or continue) processing. Safe to call any time. */
@@ -47,6 +50,7 @@ export async function run() {
   if (!self.crossOriginIsolated) return; // the very first start: sw-register.js reloads the page, then threads work
   if (running) { again = true; return; }
   running = true;
+  let worked = false;
   clearTimeout(idleTimer);
   try {
     for (;;) {
@@ -55,12 +59,14 @@ export async function run() {
         .sort((a, b) => a.createdAt.localeCompare(b.createdAt))[0];
       if (!next && again) continue;
       if (!next || !(await whisper.modelInfo()).installed) break;
+      worked = true;
       await process(next);
     }
   } catch (e) {
     log.error('voice-queue', 'queue stopped', e);
   } finally {
     running = false;
+    if (worked) emit('voice-idle');
     idleTimer = setTimeout(() => { if (!running) whisper.terminate(); }, IDLE_MS);
   }
 }

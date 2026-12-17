@@ -12,6 +12,7 @@ import { makeZip } from '../../services/zip.js';
 import { buildReport, ORDER } from '../../services/report/model.js';
 import { hasRussian } from '../../services/report/english.js';
 import * as queue from '../../services/voice/queue.js';
+import * as drafts from '../../services/translate/drafts.js';
 import { confirmDialog } from '../widgets.js';
 
 let off = null;
@@ -46,12 +47,11 @@ export async function render(root, id) {
     }
     counts.replaceChildren(h('b', { text: t('rep.total', { n: report.findings.length }) }),
       ...ORDER.filter((s) => report.counts[s]).map((s) => h(`span.pill.sev-${s}`, { text: `${t(`sev.${s}`)} ${report.counts[s]}` })));
-    const of = (state, key) => report.findings.filter((f) => f.state === state).map((f) => notice(t(key, { n: f.no }), `finding/${f.id}`));
+    const unchecked = report.findings.filter((f) => f.state !== 'ok').length;
     const { ship, profile } = report;
     checks.replaceChildren(...[
       ...waiting.map((f) => notice(t('rep.voice', { n: f.no }), `finding/${f.id}`)),
-      ...of('missing', 'rep.missing'),
-      ...of('draft', 'rep.draft'),
+      unchecked > 0 && notice(t('rep.check', { n: unchecked }), `translation/${id}`),
       hasRussian(insp.name) && notice(t('rep.name'), `inspection-edit/${id}`),
       hasRussian([ship.name, ship.flag, ship.type].join(' ')) && notice(t('rep.ship'), `ship/${ship.id}`),
       report.categories.some((c) => hasRussian(c.name)) && notice(t('rep.category'), 'categories'),
@@ -104,8 +104,10 @@ export async function render(root, id) {
   const excelBtn = iconBtn(icons.log, 'Excel', make('xlsx'), '.grow.btn-big');
   const videoBtn = iconBtn(icons.video, t('rep.videos'), videos, '.btn-block');
   const buttons = [pdfBtn, wordBtn, excelBtn, videoBtn];
-  off = on('voice', () => refresh().catch(() => {}));
+  const offs = ['voice', 'draft'].map((name) => on(name, () => refresh().catch(() => {})));
+  off = () => offs.forEach((f) => f());
   await refresh();
+  drafts.run();
   root.append(topbar(t('rep.title'), { back: `inspection/${id}`, actions: [] }), page([
     h('div.card', {}, [h('h2', { text: insp.name }), h('p.muted', { text: `${report.ship.name} · ${report.date}` }), counts]),
     checks,

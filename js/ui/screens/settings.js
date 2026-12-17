@@ -54,6 +54,7 @@ export async function render(root) {
       tile(icons.lock, pin ? t('pin.change') : t('pin.turnOn'), pin ? t('pin.isOn') : t('pin.isOff'), 'pin/set'),
       pin && tile(icons.close, t('pin.turnOff'), t('pin.turnOffHint'), 'pin/off'),
       tile(icons.book, t('dict.title'), t('settings.dictHint'), 'dictionary'),
+      tile(icons.book, t('tdict.title'), t('tdict.hint'), 'dictionary/translation'),
       tile(icons.tag, t('cat.title'), t('settings.catHint'), 'categories'),
       h('div.card', {}, [
         h('h2', { text: t('settings.lang') }),

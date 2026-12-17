@@ -2,7 +2,8 @@
 import { files } from '../../core/files.js';
 import { log } from '../../core/logger.js';
 import { MODEL_PATH, openPack } from './model.js';
-import { choose, hasRussian, prepare, sentences } from './terms.js';
+import { choose, hasRussian, prepare, sentences, userRules } from './terms.js';
+import { translationTerms } from './dictionary.js';
 
 export { modelInfo } from './model.js';
 
@@ -50,10 +51,11 @@ export function load() {
 export async function translate(text) {
   const out = { text: [], lost: [], doubts: [] };
   const t0 = performance.now();
+  const own = userRules(await translationTerms());
   for (const ru of sentences(text)) {
     if (!hasRussian(ru)) { out.text.push(ru); continue; }
     await load();
-    const { text: ready4model, terms } = prepare(ru);
+    const { text: ready4model, terms } = prepare(ru, own);
     const r = choose(ru, terms, await call('translate', { text: ready4model }));
     out.text.push(r.text);
     out.lost.push(...r.lost);

@@ -1,6 +1,33 @@
 // Maritime terms put in English BEFORE translation, because the model does not know them ("лебёдка" -> "lobster").
 // [Russian pattern, English]. "~" = any word ending. Longer phrases go first.
+// The second part may also be simpler Russian, which the model understands better.
 export const TERMS = [
+  ['отбить ржавчину', 'удалить ржавчину'],
+  ['дыхательн~ аппарат~', 'SCBA'],
+  ['воздушн~ баллон~', 'air bottle'],
+  ['баллон~ с кислородом|кислородн~ баллон~', 'oxygen cylinder'],
+  ['баллон(?:ы|ов|ами|ах)', 'cylinders'],
+  ['баллон~', 'cylinder'],
+  ['третий помощник|третьего помощника', '3rd Officer'],
+  ['второй помощник|второго помощника', '2nd Officer'],
+  ['старший помощник|старшего помощника|старпом~', 'Chief Officer'],
+  ['боцман~', 'Bosun'],
+  ['столов~ команды', 'crew mess'],
+  ['иллюминатор~', 'porthole'],
+  ['двер(?:ь|и) подп[её]рт~', 'дверь held open with'],
+  ['поручень|поручн~', 'handrail'],
+  ['талрепы|талрепов', 'turnbuckles'],
+  ['талреп~', 'turnbuckle'],
+  ['ослаблен[аоы]?', 'is loose'],
+  ['шата[ею]тся', 'is loose'],
+  ['сальник~', 'shaft seal'],
+  ['сирен~', 'alarm siren'],
+  ['гидравлическ~ масл~', 'hydraulic oil'],
+  ['масл(?:о|а|у|ом|е)', 'oil'],
+  ['(?:лампочка|лампа|свет) не горит', 'освещение не работает'],
+  ['приварить', 'weld'],
+  ['дыряв~', 'с дырой'],
+  ['резинк~', 'rubber seal'],
   ['спасательн~ круг~', 'lifebuoy'],
   ['спасательн~ плот~', 'liferaft'],
   ['гидростат~', 'hydrostatic release unit'],
@@ -11,7 +38,9 @@ export const TERMS = [
   ['пожарн~ рукав~', 'fire hose'],
   ['пожарн~ клапан~', 'fire hydrant'],
   ['аварийн~ пожарн~ насос~', 'emergency fire pump'],
-  ['петл[яиюеё]~', 'hinge'],
+  ['петли|петель|петлями|петлях|петлям', 'hinges'],
+  ['петл[яюеё]~', 'hinge'],
+  ['задрайк(?:и|ами|ах|ам)|задраек', 'door dogs'],
   ['задрайк~', 'door dog'],
   ['румпельн~ отделени~', 'steering gear room'],
   ['машинн~ отделени~', 'engine room'],
@@ -44,6 +73,9 @@ export const TERMS = [
   ['карты на мостике', 'nautical charts на мостике'],
 ];
 
+// Words of live speech that only confuse the model; removed before translation.
+export const FILLERS = 'привет|здравствуйте|короче(?: говоря)?|значит|в общем|ну|вот(?: здесь| тут)?|это самое|как бы|типа|тут|э+';
+
 // Fixed after translation: [regular expression, replacement].
 export const AFTER = [
   ['\\boverdue\\b', 'expired'],
@@ -52,4 +84,11 @@ export const AFTER = [
   ["\\b(is|are|does|do|did|has|have|was|were)n't\\b", '$1 not'],
   ["\\bwon't\\b", 'will not'],
   ["\\b(t)here's\\b", '$1here is'],
+  ["\\bwe(?:'re| are) missing\\b", 'missing'],
+  ["^(\\w+)'s (?=(?:on|in|at) )", '$1 '],
+  // spoken style -> report style
+  ["\\b(?:and |so )?(?:we|you|i)(?:'re gonna need to| are going to need to|'re gonna have to|'re gonna| gotta|'ve got to|'ve gotta| need to| have to| must| should)\\s+", ''],
+  ["\\b(it|that|he|she)'s\\b", '$1 is'],
+  ["(\\w)'s (?=(?:expired|not|all|broken|gone|missing|leaking|old|damaged|rusty|open|loose)\\b)", '$1 is '],
+  ['\\b(?:take|break|knock|beat)(?: off)? the rust(?: away| off| out)?\\b', 'remove the rust'],
 ];

@@ -7,11 +7,12 @@ import { registerRoute, startRouter } from './core/router.js';
 import { applyTheme } from './ui/theme.js';
 import { startLock } from './ui/lock.js';
 import { run as runVoiceQueue } from './services/voice/queue.js';
+import { start as startDrafts } from './services/translate/drafts.js';
 import { APP_VERSION } from './core/version.js';
 
 // Screens are loaded on demand: one file per screen.
 registerRoute('home', () => import('./ui/screens/home.js'));
-for (const name of ['ships', 'ship', 'inspection', 'inspection-edit', 'finding', 'dictionary', 'categories', 'backup', 'pin', 'profile', 'report']) {
+for (const name of ['ships', 'ship', 'inspection', 'inspection-edit', 'finding', 'dictionary', 'categories', 'backup', 'pin', 'profile', 'report', 'translation']) {
   registerRoute(name, () => import(`./ui/screens/${name}.js`));
 }
 registerRoute('diagnostics', () => import('./ui/screens/diagnostics.js'));
@@ -27,6 +28,7 @@ async function boot() {
   await startLock();
   await startRouter(document.getElementById('app'));
   runVoiceQueue(); // dictations left from the last time
+  startDrafts();
 }
 
 boot().catch((e) => {

@@ -55,7 +55,8 @@ export async function deleteInspection(id) {
 }
 
 // --- Findings: { id, inspectionId, no, text, location, severity, category, status, media: [],
-//                 textEn?, locationEn?, enChecked? (the user confirmed the English version) } ---
+//                 textEn?, locationEn?, enChecked? (the user confirmed the English version),
+//                 enDraft? (last machine translation, see translate/drafts.js) } ---
 export const getFinding = (id) => db.get('findings', id);
 
 export async function listFindings(inspectionId) {
@@ -90,6 +91,16 @@ async function change(id, fn) {
   });
 }
 export const patchFinding = (id, patch) => change(id, () => patch);
+
+/** Saves a machine translation of `text` or `location`. English edited by the user stays, unless force. */
+export function saveDraft(id, field, draft, { force = false } = {}) {
+  const key = `${field}En`;
+  return change(id, (f) => {
+    if (f[field] !== draft.from) return {}; // the Russian text changed while the program was translating
+    const replace = force || !f[key]?.trim() || f[key] === f.enDraft?.[field]?.en;
+    return { enDraft: { ...f.enDraft, [field]: draft }, ...(replace && { [key]: draft.en, enChecked: false }) };
+  });
+}
 
 export async function deleteFinding(id) {
   const finding = await getFinding(id);
